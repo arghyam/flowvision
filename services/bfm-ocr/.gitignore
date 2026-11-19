@@ -9,6 +9,9 @@ training/*/models/*.pth
 # Working documents (production readings with names and phone numbers): never in git
 docs/*.xlsx
 docs/*.pdf
+# Production image links (50,000 rows) and presentation decks: kept local
+docs/*.csv
+docs/*.pptx
 
 # Private field data (photos, operators' names and phone numbers): never in git
 local_donot_push_this/

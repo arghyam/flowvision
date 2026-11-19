@@ -26,6 +26,9 @@ class Yolox:
     def __call__(self, img, conf=0.25, nms=0.45, probs=False):
         """YOLOX ValTransform (letterbox, pad 114, BGR, no normalisation) -> boxes in image pixels.
         probs: also return each box's class probabilities (to see a wheel split between two digits)."""
+        if img.size == 0:
+            # a window box that falls outside the photo leaves an empty cut-out: nothing to read (not an error)
+            return []
         r = min(self.h / img.shape[0], self.w / img.shape[1])
         pad = np.full((self.h, self.w, 3), 114, dtype=np.uint8)
         rs = cv2.resize(img, (int(img.shape[1] * r), int(img.shape[0] * r)), interpolation=cv2.INTER_LINEAR)

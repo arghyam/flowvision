@@ -98,7 +98,11 @@ turning_wheel_allowed: true
 # 17a) learned this rule. On: the LOWER digit, the digit going out (JalSoochak's Rollover Digits Handling Spec); considered
 # on 14 Nov and not adopted. On the 970 test photos it changed no reading, because the reader never found both digits on a
 # wheel; it would need a model retrained on lower-rule labels. FLOWVISION_TURNING_WHEEL_LOWER overrides this.
-turning_wheel_lower: false
+# ON since 18 Nov 2026, together with reader_rule_e: the reader still never finds two digits on a wheel
+# in a reading it gives (0 of 2,160 production readings), so this only picks the digit of rule E's turning last wheel.
+# On the 2,996 production photos of 14 Sep it made 61 more readings match the operators exactly (1,905 -> 1,966) with
+# no other change: operators write the digit going out, as JalSoochak's spec says.
+turning_wheel_lower: true
 
 # A refused counter tilted at least this many degrees is turned level and read once more. 2 on the set-aside meters
 # (2 Nov 2026): 15 more readings, none wrong. Levelling every tilted counter lost readings, so it is a second try only.
@@ -116,7 +120,11 @@ reader_versions_may_differ: 1
 # OFF since 13 Nov 2026: replayed on the full trace of round 17a (simulate_settings.py), rule E's extra readings were about half one
 # step off (set-aside 13 right, 14 off by 1; test 14 right, 14 off by 1, 2 wrong): versions that split do not mean the wheel is at half.
 # With it off the test photos give 560 right / 7 off by 1 / 10 wrong (on: 574 / 21 / 12). Every measured round was scored without it.
-reader_rule_e: false
+# ON since 18 Nov 2026, with turning_wheel_lower: on the 2,996 production photos of 14 Sep it read 93
+# photos that were refused, 2 of them wrong; the rest right or one step off on the last wheel, which is within 1% of the
+# operator's value. Accuracy (right + within 1% + rightly refused, operator values corrected by eye) 90.8% -> 93.9%,
+# wrong readings 1.5% of readings either way.
+reader_rule_e: true
 # On: a photo the quality check calls bad is still read, and only the agreement decides. Off: it is refused.
 reader_poor_photos: true
 

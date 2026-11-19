@@ -87,7 +87,7 @@ Extracts a meter reading from an image hosted at a given URL.
 
 | Field                                       | Type              | Description                                                                                                                                     |
 | ------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `meterReading`                              | `string`          | The reading, when `status` is `SUCCESS`. Always a string; leading zeros are kept. When the last digit wheel is red (`lastDigitColor` `"red"`), the service writes the decimal point before it (e.g. `"024506.9"` = 24506.9); otherwise it is digits only (e.g. `"0268045"`). Use it as returned: do not divide by 10 or place a point yourself. A wheel caught between two digits gives the digit that shows more: the next digit once half of it shows, otherwise the current one (9 to 0 the same way, with the carry). For non-`SUCCESS` statuses it carries a placeholder instead of a reading — see the note below. |
+| `meterReading`                              | `string`          | The reading, when `status` is `SUCCESS`. Always a string; leading zeros are kept. When the last digit wheel is red (`lastDigitColor` `"red"`), the service writes the decimal point before it (e.g. `"024506.9"` = 24506.9); otherwise it is digits only (e.g. `"0268045"`). Use it as returned: do not divide by 10 or place a point yourself. A wheel caught between two digits gives the digit going out, the lower one (between 9 and 0 it gives 9), as operators read it and as JalSoochak's rollover spec says. For non-`SUCCESS` statuses it carries a placeholder instead of a reading — see the note below. |
 | `hasRollover`                               | `boolean`         | `true` when the service found two digits on one wheel (turning) and chose one. The current digit model reads one digit per wheel, so this is normally `false`. |
 | `rolloverPositions`                         | `array` \| absent | Present only when `hasRollover` is `true`. Each entry describes one rollover position. Omitted from response when there is no rollover.         |
 | `rolloverPositions[].position`              | `integer`         | 1-indexed position of the rollover digit in the reading, counted left to right. Digits only: the decimal point is not counted.                                                                 |
@@ -106,12 +106,28 @@ Extracts a meter reading from an image hosted at a given URL.
 >
 > | `status`  | `meterReading` value                        |
 > | --------- | ------------------------------------------- |
-> | `SUCCESS` | the extracted digit string, e.g. `"96733"`  |
+> | `SUCCESS` | the extracted reading, e.g. `"96733"` or `"012644.8"` |
 > | `NOMETER` | `"No digits detected in the image"`          |
 > | `NOMETER` | `"Photo of a screen or paper, not the meter"` |
 > | `UNCLEAR` | `"Image quality too poor for recognition"`  |
 >
 > Clients must branch on `status` and must not attempt to parse `meterReading` unless `status` is `SUCCESS`.
+
+#### Decimal point
+
+A red last digit wheel is the digit after the decimal point. The service always writes the point itself, so `meterReading` is the final reading: clients use it as returned and do not place a point.
+
+| Last digit wheel | Example `meterReading` | Meaning |
+| --- | --- | --- |
+| Red | `"012644.8"` | 12644.8: the point goes before the red digit. A trailing `.0` is kept (`"023176.0"`) |
+| Black | `"0268045"` | 268045: a whole-number reading |
+
+- A reading has a point exactly when `lastDigitColor` is `"red"` (and it has at least two digits).
+- The colour comes from the reader's colour check on the counter's last wheel (looked at together with the wheel
+  before it). When the check is unsure, the reading is refused (`UNCLEAR`, `lastDigitColor` `"unknown"`) rather than
+  sent without its point or with a wrong one.
+- `rolloverPositions[].position` counts digits, not the `.` character. In `"030701.1"`, position 7 is the final `1`.
+- The `meter_reading` database column stores `meterReading` as returned, including the point.
 
 **Example — successful reading** (red last wheel: the service writes the point, the reading is 24506.9)
 ```json
@@ -137,7 +153,8 @@ Extracts a meter reading from an image hosted at a given URL.
 ```
 
 **Example — reading with a turning wheel** (rare: the current digit model reads one digit per wheel). The last wheel
-shows 9 coming in and 8 going out; 9 shows more, so the reading uses 9.
+shows 8 going out and 9 coming in; the reading uses the digit going out, 8. A turning last wheel that the reader sees
+as one digit on some copies of the counter and the next on others is read the same way, without `rolloverPositions`.
 ```json
 {
   "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
@@ -148,13 +165,13 @@ shows 9 coming in and 8 going out; 9 shows more, so the reading uses 9.
     "status": "SUCCESS",
     "correlationId": "f9e8d7c6-b5a4-3210-fedc-ba9876543210",
     "data": {
-      "meterReading": "024506.9",
+      "meterReading": "024506.8",
       "hasRollover": true,
       "rolloverPositions": [
         {
           "position": 7,
-          "selectedDigit": { "value": 9, "confidence": 0.92 },
-          "alternateDigit": { "value": 8, "confidence": 0.81 }
+          "selectedDigit": { "value": 8, "confidence": 0.81 },
+          "alternateDigit": { "value": 9, "confidence": 0.92 }
         }
       ],
       "processingTime": 1.23,
@@ -231,7 +248,7 @@ download takes longer than 30 s, or the photo is over 10 MB / 60 megapixels or i
 | Field       | Type      | Description                                        |
 | ----------- | --------- | -------------------------------------------------- |
 | `errorCode` | `integer` | `500` — the only value produced by current routes  |
-| `errorMsg`  | `string`  | What went wrong, e.g. `"Photo is larger than 10 MB"` |
+| `errorMsg`  | `string`  | What went wrong, e.g. `"Photo is larger than 10 MB"` or `"The link did not return an image"` |
 
 ```json
 {

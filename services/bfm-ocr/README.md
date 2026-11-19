@@ -7,6 +7,15 @@ Folder layout and where the important files are: [architecture.md](architecture.
 **Run every command from this directory (`services/bfm-ocr`).** Config, model and log paths
 are relative to it.
 
+## Documentation
+
+- [api-reference.md](../../api-reference.md): request and response fields, the decimal point, errors.
+- [getting-started.md](../../getting-started.md): installing, configuring and running the service.
+- [BFM_Phase3_Guide.docx](docs/BFM_Phase3_Guide.docx): Phase 3 (the new digit reader), how a photo is read, results,
+  settings and checks before going live.
+- [BFM_Phase1_Guide.docx](docs/BFM_Phase1_Guide.docx): Phase 1 (counter row only, turning photos upright, quality judged
+  upright, the service writing the decimal point), which this reader builds on.
+
 ## Local development
 
 ```bash
@@ -83,6 +92,24 @@ internet.
 | `FLOWVISION_DIGIT_PADDING` | Overrides `digit_padding_color` in config (`black` or `white`) |
 
 `src/.env` is loaded at startup. Database schema: [flowvision_db_ddl.sql](flowvision_db_ddl.sql).
+
+## How a photo is read
+
+1. The photo is downloaded (30 s limit, up to 10 MB and 60 megapixels; greyscale, palette and CMYK photos are converted).
+   A photo of a phone screen or paper is refused as `NOMETER` (`models.screen_check`, when the model file is present).
+2. A small orientation model turns a sideways or upside-down photo upright (`models.orientation`, at least 90% sure).
+3. The quality check rates the upright photo. With `reader_poor_photos` on, a poor photo is still read and only the
+   reader's own checks decide.
+4. The YOLOX reader (`models.yolox_reader`) finds the counter window and reads its digits. Only the counter row is
+   read, with at least `counter_min_digits` wheels. The row is cut tight and read again on three altered copies;
+   if the copies disagree the reading is refused (`UNCLEAR`), and a digit below `reader_min_digit_confidence` is
+   refused too. With `reader_rule_e` on, copies that differ only by one step on a turning last wheel are read
+   instead, giving the lower digit (`turning_wheel_lower`).
+5. The colour check looks at the last wheel together with the one before it. A red last wheel is the decimal digit:
+   the service writes the point into `meterReading` itself (`"012644.8"`). When the colour check is unsure, a second
+   one-wheel colour model may decide; otherwise the reading is refused.
+6. A refused photo gets `operatorMessage`, telling the operator how to take a better photo. A reading leaves it out, so
+   successful responses have the same fields as before.
 
 ## Tests
 

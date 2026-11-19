@@ -163,11 +163,10 @@ DEBUG=true
 # Float in [0, 1]; higher = stricter (more images returned as UNCLEAR).
 FLOWVISION_QUALITY_THRESHOLD=0.65
 
-# Last-digit colour classification (optional)
+# Last-digit colour crop (optional)
 # Overrides digit_padding_color in config.yaml without a rebuild.
 # black | white — the fill colour for the corners of a tilted digit crop that
-# fall outside the detected digit polygon. Pair `black` with the v1 colour
-# model and `white` with the v2 (finetuned) colour model.
+# fall outside the detected digit polygon. Keep the config value (white).
 FLOWVISION_DIGIT_PADDING=white
 ```
 
@@ -247,12 +246,6 @@ Verify your selected vision model loads correctly:
 # Check logs for model loading messages
 tail -f logs/api_logs/FlowVision.log
 
-# Check the configuration loads
-python -c "
-from src.conf.config import Config
-config = Config()
-print(f'Vision model: {config.vision_model}')
-"
 ```
 
 ### Next Steps <a href="#next-steps" id="next-steps"></a>
