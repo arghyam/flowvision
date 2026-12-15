@@ -115,6 +115,7 @@ class MeterRule:
     source: str            # where `decimals` comes from: "consumer" | "registry"
     type_id: str | None = None
     tariff_indicator: bool = False   # the total screen also lights the tariff zone (T1 CUM kWh): see MeterType
+    small_decimals: bool = False     # the decimal digit is small and often missed: see MeterType
 
 
 @dataclass
@@ -237,6 +238,15 @@ def candidate(answer, rule=None, previous=None):
     type's rule, a clearly visible point, the consumer's previous reading, then the model's own guess.
     """
     text = answer.get("best_guess") or answer.get("display_text")
+    if rule is not None and rule.digits is not None:
+        # A best guess that lost a digit while the digit row itself was read in full (the meter's digit count, no "?"):
+        # use the digit row (Punjab check, December 2026: display 00687557, best guess 006875.7 on an 8-digit
+        # APL-sm346). A row with "?" is not used: its "?" can stand at the wrong place (?0061213).
+        shown = str(answer.get("display_text") or "")
+        def count(t):
+            return sum(1 for c in str(t or "") if c.isdigit() or c == "?")
+        if count(text) != rule.digits and "?" not in shown and count(shown) == rule.digits:
+            text = shown
     chars = [c for c in str(text or "") if c.isdigit() or c in "?."]
     digits = [c for c in chars if c != "."]
     if not digits:
@@ -269,6 +279,17 @@ def candidate(answer, rule=None, previous=None):
         decimals, source = 0, None                      # no idea where a point would go: the digits as shown
 
     raw = "".join(digits)
+    if (rule is not None and rule.digits is not None and 0 < decimals and seen is None
+            and len(digits) == rule.digits - decimals and raw.startswith("0") and rule.small_decimals):
+        # The meter shows `decimals` small digits after the point, and exactly that many are missing with no point seen:
+        # the model read only the large digits (AEW APL-sm346: 0061213 of 0061213.1). Placing the point would make the
+        # reading 10x too small (006121.3), so the large digits are given as the whole number and the missing decimal
+        # digits are marked uncertain (Punjab check, December 2026: 7-11 of 81 such photos per run).
+        # Only for meter types known to have that small digit (AEW APL-sm346, Genus SAKSHAM-345), and only when the
+        # leading zeros are still there: elsewhere a 7-digit guess usually lost a leading zero instead (HPL PPSM 01:
+        # 1009963 of 0100996.3, 0794390 of 0079439.0), where placing the point is right.
+        uncertain = set(uncertain) | {rule.digits - i for i in range(decimals)}
+        return Candidate(raw, source, sorted(uncertain))
     reading = f"{raw[:-decimals]}.{raw[-decimals:]}" if 0 < decimals < len(raw) else raw
     return Candidate(reading, source, sorted(uncertain))
 
