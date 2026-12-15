@@ -6,7 +6,8 @@ brand alone: L&T/Schneider make both the ER300 (no decimal point) and the EM101+
 
 Only types confirmed on our own photos are listed. Add more in a JSON file (METER_TYPES_FILE), e.g.
     [{"id": "genus_xyz", "description": "...", "decimals": 1, "digits": 8, "patterns": ["\\\\bXYZ\\\\s*100\\\\b"]}]
-("tariff_indicator": true, optional, for a meter whose total screen also lights the tariff zone, as "T1 CUM kWh").
+("tariff_indicator": true, optional, for a meter whose total screen also lights the tariff zone, as "T1 CUM kWh";
+"small_decimals": true, optional, for a meter whose decimal digit is small and often missed, see MeterType).
 A per-consumer setting (PUT /meters/{consumerId}, stored by service/api/metadata_service.py) always overrides these.
 """
 import json
@@ -24,6 +25,10 @@ class MeterType:
     evidence: str = ""
     # The total (CUM) screen also lights the active tariff zone (T1, T2...): next to CUM it is not a tariff label.
     tariff_indicator: bool = False
+    # The decimal digit is smaller than the others and often missed: a best guess with only the large digits (leading
+    # zeros kept) is then given as the whole number, not with the point placed before its last digit (10x too small).
+    # Set only where photos show it; on HPL PPSM 01 the model drops a leading zero instead (December 2026 test).
+    small_decimals: bool = False
 
     def to_dict(self):
         d = asdict(self)
@@ -48,8 +53,9 @@ BUILTIN = (
               decimals=1, digits=8, patterns=(r"\bSAKSHAM\s*-?\s*34[5S]\b",),   # the model once read 345 as 34S
               evidence="Hand-reviewed trial photos: 0032740.9, 0033486.0, 0000359.6; model code read on 6 photos (2026-09-30). "
                        "Its total screen reads 'L1 L2 L3 T1 CUM kWh', with the T number of the zone in force: the same "
-                       "consumers' T1 CUM readings rise day by day, and T2 shows on the Hz screen (Claude run, 2026-10-21)",
-              tariff_indicator=True),
+                       "consumers' T1 CUM readings rise day by day, and T2 shows on the Hz screen (Claude run, 2026-10-21). "
+                       "Small decimal digit: a 7-digit best guess (0008593 of 0008593.1) on 2 trial photos",
+              tariff_indicator=True, small_decimals=True),
     # Added 2026-09-30 from the 100-photo run: model code read by GPT-6 Sol, format from the hand review.
     MeterType("hpl_ppem26", "HPL PPEM 26 (PSPCL, Punjab), 7 digits, one decimal digit", decimals=1, digits=7,
               patterns=(r"\bPPEM\s*-?\s*26\b",), evidence="Hand-reviewed trial photos: 3 readings in the 999999.9 format"),
@@ -57,9 +63,13 @@ BUILTIN = (
               patterns=(r"\b37\s*TM\b",), evidence="Hand-reviewed trial photos: 2 readings in the 9999999.9 format"),
     MeterType("avon_asem306", "Avon ASEM-306 (Punjab), 8 digits, one decimal digit", decimals=1, digits=8,
               patterns=(r"\bASEM\s*-?\s*306\b",), evidence="Hand-reviewed trial photos: 2 readings in the 9999999.9 format"),
-    MeterType("aew_aplsm346", "AEW APL-sm346 (Punjab), one decimal digit", decimals=1, digits=None,
+    MeterType("aew_aplsm346", "AEW APL-sm346 (Punjab), 8 digits: seven large, then a dot and a small tenths digit",
+              decimals=1, digits=8,
               patterns=(r"\bAPL\s*-?\s*SM\s*-?\s*346\b",),
-              evidence="Hand-reviewed trial photos: 3 readings in the 9999999.9 format, 1 typed as 99999999.9"),
+              evidence="Hand-reviewed trial photos: 3 readings in the 9999999.9 format, 1 typed as 99999999.9. Punjab "
+                        "check, December 2026: all 81 APL-sm346 photos show 8 digits (0061213.1); the small tenths "
+                        "digit is often faint, so a 7-digit read is caught by the digit count",
+              small_decimals=True),
 )
 
 
@@ -76,7 +86,8 @@ class MeterTypeRegistry:
                     t = MeterType(id=item["id"], description=item.get("description", ""), decimals=int(item["decimals"]),
                                   digits=item.get("digits"), patterns=tuple(item["patterns"]),
                                   evidence=item.get("evidence", ""),
-                                  tariff_indicator=bool(item.get("tariff_indicator", False)))
+                                  tariff_indicator=bool(item.get("tariff_indicator", False)),
+                                  small_decimals=bool(item.get("small_decimals", False)))
                     for p in t.patterns:
                         re.compile(p)
                     reg.types[t.id] = t

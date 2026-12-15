@@ -285,3 +285,51 @@ def test_decide_previous_reading_checks():
 def test_decide_billing_unit_mismatch_is_retake():
     d = decide([ok("0019712.7", unit="kWh")], billing_unit="kVAh")
     assert d.status == RETAKE and d.reasons == ["UNIT_MISMATCH"]
+
+
+def test_candidate_missing_small_tenths_digit_is_not_made_ten_times_smaller():
+    # AEW APL-sm346 (Punjab check, December 2026): seven large digits, a dot, a small tenths digit. When the model
+    # reads only the seven large digits, the point must not be placed before the last of them (006121.3).
+    rule = MeterRule(1, 8, "registry", "aew_aplsm346", small_decimals=True)
+    c = candidate({"status": "UNREADABLE", "best_guess": "0061213", "display_text": "?0061213",
+                   "screen_type": "cumulative_energy", "unit": "kWh", "digits": []}, rule)
+    assert c.reading == "0061213"
+    assert 8 in c.uncertain_digits
+    # all eight digits read: the point goes before the small digit as before
+    # the model put the point into its guess itself, without seeing one on the display: same answer
+    own = candidate({"status": "UNREADABLE", "best_guess": "006121.3", "display_text": "0061213",
+                     "decimal_point_visible": False, "screen_type": "cumulative_energy", "unit": "kWh", "digits": []}, rule)
+    assert own.reading == "0061213"
+    # a point the model saw on the display is kept
+    assert candidate({"status": "UNREADABLE", "best_guess": "006121.3", "display_text": "006121.3",
+                      "decimal_point_visible": True, "screen_type": "cumulative_energy", "unit": "kWh", "digits": []},
+                     rule).reading == "006121.3"
+    full = candidate({"status": "UNREADABLE", "best_guess": "00612131", "display_text": "0061213?",
+                      "screen_type": "cumulative_energy", "unit": "kWh", "digits": []}, rule)
+    assert full.reading == "0061213.1"
+    # without a known digit count nothing changes
+    assert candidate({"status": "UNREADABLE", "best_guess": "0061213", "display_text": "0061213",
+                      "screen_type": "cumulative_energy", "unit": "kWh", "digits": []},
+                     MeterRule(1, None, "registry")).reading == "006121.3"
+    # a guess that lost its leading zero, not the small digit (HPL PPSM 01: 1009963 of 0100996.3): point placed as before
+    assert candidate({"status": "UNREADABLE", "best_guess": "1009963", "display_text": "?00996?",
+                      "screen_type": "cumulative_energy", "unit": "kWh", "digits": []},
+                     MeterRule(1, 8, "registry", "hpl_ppsm01")).reading == "100996.3"
+    # a meter type without the small decimal digit: a 7-digit guess lost a leading zero (HPL PPSM 01: 0794390 of
+    # 0079439.0), so the point is placed as before
+    assert candidate({"status": "UNREADABLE", "best_guess": "0794390", "display_text": "0794390",
+                      "screen_type": "cumulative_energy", "unit": "kWh", "digits": []},
+                     MeterRule(1, 8, "registry", "hpl_ppsm01")).reading == "079439.0"
+
+
+def test_candidate_uses_full_digit_row_when_best_guess_lost_a_digit():
+    rule = MeterRule(1, 8, "registry", "aew_aplsm346")
+    c = candidate({"status": "UNREADABLE", "best_guess": "006875.7", "display_text": "00687557",
+                   "screen_type": "cumulative_energy", "unit": "kWh", "digits": []}, rule)
+    assert c.reading == "0068755.7"
+
+
+def test_aplsm346_has_eight_digits():
+    t = MeterTypeRegistry().get("aew_aplsm346")
+    assert (t.decimals, t.digits, t.small_decimals) == (1, 8, True)
+    assert not MeterTypeRegistry().get("hpl_ppsm01").small_decimals
