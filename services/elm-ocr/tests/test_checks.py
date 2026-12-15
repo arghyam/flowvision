@@ -296,6 +296,14 @@ def test_candidate_missing_small_tenths_digit_is_not_made_ten_times_smaller():
     assert c.reading == "0061213"
     assert 8 in c.uncertain_digits
     # all eight digits read: the point goes before the small digit as before
+    # the model put the point into its guess itself, without seeing one on the display: same answer
+    own = candidate({"status": "UNREADABLE", "best_guess": "006121.3", "display_text": "0061213",
+                     "decimal_point_visible": False, "screen_type": "cumulative_energy", "unit": "kWh", "digits": []}, rule)
+    assert own.reading == "0061213"
+    # a point the model saw on the display is kept
+    assert candidate({"status": "UNREADABLE", "best_guess": "006121.3", "display_text": "006121.3",
+                      "decimal_point_visible": True, "screen_type": "cumulative_energy", "unit": "kWh", "digits": []},
+                     rule).reading == "006121.3"
     full = candidate({"status": "UNREADABLE", "best_guess": "00612131", "display_text": "0061213?",
                       "screen_type": "cumulative_energy", "unit": "kWh", "digits": []}, rule)
     assert full.reading == "0061213.1"

@@ -279,12 +279,15 @@ def candidate(answer, rule=None, previous=None):
         decimals, source = 0, None                      # no idea where a point would go: the digits as shown
 
     raw = "".join(digits)
-    if (rule is not None and rule.digits is not None and 0 < decimals and seen is None
+    if (rule is not None and rule.digits is not None and 0 < decimals
+            and (seen is None or not answer.get("decimal_point_visible"))
             and len(digits) == rule.digits - decimals and raw.startswith("0") and rule.small_decimals):
         # The meter shows `decimals` small digits after the point, and exactly that many are missing with no point seen:
         # the model read only the large digits (AEW APL-sm346: 0061213 of 0061213.1). Placing the point would make the
         # reading 10x too small (006121.3), so the large digits are given as the whole number and the missing decimal
         # digits are marked uncertain (Punjab check, December 2026: 7-11 of 81 such photos per run).
+        # A point in the best guess that the model did not see on the display (decimal_point_visible false) is its own
+        # guess and is ignored here (006121.3 for a display read as 0061213).
         # Only for meter types known to have that small digit (AEW APL-sm346, Genus SAKSHAM-345), and only when the
         # leading zeros are still there: elsewhere a 7-digit guess usually lost a leading zero instead (HPL PPSM 01:
         # 1009963 of 0100996.3, 0794390 of 0079439.0), where placing the point is right.
